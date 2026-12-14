@@ -167,7 +167,18 @@ async function modelTurn(messages,{half,onToken}){
  const endpoint=await kvGet("endpoint","/api/relay"),model=await kvGet("model","nvidia/nemotron-3.5-lightning-30b-a3b");
  const res=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+apiKeyMemoryOnly},
   body:JSON.stringify({model,messages,stream:true,temperature:HALF[half].temperature,top_p:HALF[half].top_p,max_tokens:2048,tools:TOOL_DEFS})});
- if(!res.ok)throw new Error("Model endpoint "+res.status+": "+(await res.text()).slice(0,300));
+ const ctype=(res.headers.get("content-type")||"").toLowerCase();
+ if(!res.ok||ctype.includes("text/html")){
+   let detail="";
+   try{const body=await res.text();
+     if(!/^\s*</.test(body)&&!ctype.includes("text/html")){
+       try{const j=JSON.parse(body);detail=String(j.error?.message||j.error||j.message||"").replace(/<[^>]*>/g,"").slice(0,160);}catch{}
+     }
+   }catch{}
+   if(res.status===404||res.status===405||ctype.includes("text/html"))
+     throw new Error("Chat relay not deployed yet. Everything on this device still works — goals, memory, ideas, schedules. Chat unlocks once the relay is live.");
+   throw new Error("Model endpoint error "+res.status+(detail?": "+detail:". Try again in a moment."));
+ }
  const reader=res.body.getReader(),dec=new TextDecoder();let buf="",content="",toolCalls={};
  while(true){const{done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});
   let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
