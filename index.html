@@ -229,14 +229,55 @@
     }
   }
 
-  function refresh(){
-    fetch(POINTER + "?t=" + Date.now(), {cache:"no-store"})
+  // Cache-busting, Dec 14 2026: raw.githubusercontent.com is served
+  // through a CDN with max-age=300 that IGNORES the query string in
+  // its cache key (verified: unique ?t= still returned Source-Age
+  // 277), so ?t= + no-store alone can hand back a pointer up to
+  // 5 minutes stale -- long enough to name a dead tunnel. So:
+  // fetch raw with no-store + timestamp + random bust and retry
+  // with backoff; if the pointer it returns is already older than
+  // 2 minutes, cross-check the GitHub API contents endpoint (not
+  // CDN-cached, CORS-open) and keep whichever pointer is newer.
+  // The API is only consulted in the stale case, so its unauth
+  // rate limit is not spent on routine refreshes.
+  var POINTER_API = "https://api.github.com/repos/Squ1zM0/mews2-pointer/contents/pointer.json?ref=main";
+  function bust(){ return "?t=" + Date.now() + "-" + Math.random().toString(36).slice(2); }
+  function fetchPointer(url, headers){
+    return fetch(url, {cache:"no-store", headers:headers || {}})
       .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
       .then(function(p){
         if (!p || typeof p.url !== "string" || !/^https:\/\//.test(p.url)) throw new Error("bad pointer");
-        show(p.url, p.updated_at);
+        return p;
+      });
+  }
+  var refreshing = false;
+  function refresh(){
+    if (refreshing) return;
+    refreshing = true;
+    var delays = [0, 1000, 2500, 5000];
+    function attempt(i){
+      return fetchPointer(POINTER + bust())
+        .catch(function(err){
+          if (i + 1 >= delays.length) throw err;
+          return new Promise(function(res){ setTimeout(res, delays[i + 1]); })
+            .then(function(){ return attempt(i + 1); });
+        });
+    }
+    attempt(0)
+      .then(function(p){
+        var age = Date.now() - new Date(p.updated_at).getTime();
+        if (!(age > 120000)) { show(p.url, p.updated_at); return; }
+        // Possibly CDN-stale: cross-check the API, keep the newer.
+        return fetchPointer(POINTER_API + "&t=" + Date.now(),
+                            {"Accept":"application/vnd.github.raw+json"})
+          .then(function(q){
+            if (new Date(q.updated_at) > new Date(p.updated_at)) show(q.url, q.updated_at);
+            else show(p.url, p.updated_at);
+          })
+          .catch(function(){ show(p.url, p.updated_at); });
       })
-      .catch(showStale);
+      .catch(showStale)
+      .then(function(){ refreshing = false; });
   }
 
   copyBtn.addEventListener("click", function(){
