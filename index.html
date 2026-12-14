@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04100a">
+<meta name="color-scheme" content="dark">
+<title>Mews2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#04100a; --surface:#0a1f14; --surface-raised:#10291b;
+    --trace:#2ee66b; --node:#c2ffd6; --glow:rgba(46,230,107,.55);
+    --text:#eafff1; --muted:#a8cbb2; --border:#1e4d31;
+    --danger:#ff7a6b; --on-accent:#03210f;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; min-height:100%;}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    min-height:100dvh; padding:24px 20px calc(24px + env(safe-area-inset-bottom));
+    position:relative; overflow-x:hidden;
+  }
+  .traces{position:fixed; inset:0; width:100%; height:100%; opacity:.08; pointer-events:none;}
+  main{
+    position:relative; width:100%; max-width:420px; text-align:center;
+    background:var(--surface); border:1px solid var(--border); border-radius:24px;
+    padding:40px 28px 32px;
+    box-shadow:0 0 0 1px rgba(46,230,107,.06), 0 24px 60px rgba(0,0,0,.5);
+  }
+  .duo{display:flex; justify-content:center; gap:14px; margin-bottom:18px;}
+  .disc{
+    width:64px; height:64px; border-radius:50%;
+    border:2px solid var(--border); background:var(--surface-raised);
+    display:flex; align-items:center; justify-content:center;
+    font-family:"Cinzel","Times New Roman",serif; font-weight:700;
+    font-size:22px; color:var(--node);
+  }
+  .disc.active{border-color:var(--trace); box-shadow:0 0 18px var(--glow);}
+  h1{
+    font-family:"Cinzel","Times New Roman",serif; font-weight:700;
+    font-size:34px; letter-spacing:.14em; margin:0 0 6px; color:var(--text);
+  }
+  .sub{color:var(--muted); font-size:15px; line-height:1.45; margin:0 0 28px;}
+  .open{
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    width:100%; min-height:60px; border-radius:18px;
+    background:var(--trace); color:var(--on-accent);
+    font-size:19px; font-weight:700; text-decoration:none;
+    box-shadow:0 0 24px var(--glow);
+    transition:transform .08s ease, opacity .15s ease;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  }
+  .open:active{transform:scale(.98);}
+  .open[aria-disabled="true"]{opacity:.45; pointer-events:none; box-shadow:none;}
+  .status{margin-top:22px; font-size:13px; color:var(--muted); line-height:1.6; overflow-wrap:break-word;}
+  .status a{overflow-wrap:anywhere;}
+  .status .dot{
+    display:inline-block; width:8px; height:8px; border-radius:50%;
+    background:var(--trace); box-shadow:0 0 8px var(--glow);
+    margin-right:7px; vertical-align:1px;
+  }
+  .status.stale .dot{background:var(--danger); box-shadow:none;}
+  .status a{color:var(--node);}
+  .updated{color:var(--muted);}
+  .copy{
+    margin-top:16px; background:none; border:1px solid var(--border);
+    color:var(--muted); border-radius:12px; min-height:44px; padding:0 18px;
+    font-size:14px; cursor:pointer; touch-action:manipulation;
+  }
+  .copy:active{border-color:var(--trace); color:var(--text);}
+  .copy[hidden]{display:none;}
+</style>
+</head>
+<body>
+<svg class="traces" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <g fill="none" stroke="#2ee66b" stroke-width="1.5">
+    <path d="M40 0 V180 H140 V320"/><path d="M360 0 V140 H260 V300 H340 V520"/>
+    <path d="M0 460 H110 V620 H220 V800"/><path d="M400 640 H300 V760"/>
+    <path d="M70 800 V700 H180"/><path d="M330 380 H400"/>
+  </g>
+  <g fill="#c2ffd6">
+    <circle cx="140" cy="320" r="4"/><circle cx="340" cy="520" r="4"/>
+    <circle cx="110" cy="460" r="4"/><circle cx="300" cy="640" r="4"/>
+    <circle cx="180" cy="700" r="4"/><circle cx="260" cy="140" r="4"/>
+  </g>
+</svg>
+<main>
+  <div class="duo" aria-hidden="true">
+    <div class="disc active">N</div>
+    <div class="disc">U</div>
+  </div>
+  <h1>VNVNEMIX</h1>
+  <p class="sub">Mews2 is live at the current address below.<br>One tap in.</p>
+  <a id="open" class="open" href="#" aria-disabled="true">Finding Mews2…</a>
+  <div id="status" class="status"><span class="dot"></span><span id="statusText">Checking the current address…</span></div>
+  <button id="copy" class="copy" type="button" hidden>Copy current link</button>
+  <button id="forget" class="copy" type="button" hidden>Forget sign-in on this device</button>
+</main>
+<script>
+(function(){
+  var POINTER = "https://raw.githubusercontent.com/Squ1zM0/mews2-pointer/main/pointer.json";
+  var HANDOFF_KEY = "mews2.handoff.token";
+  var openBtn = document.getElementById("open");
+  var statusBox = document.getElementById("status");
+  var statusText = document.getElementById("statusText");
+  var copyBtn = document.getElementById("copy");
+  var forgetBtn = document.getElementById("forget");
+  var currentUrl = null;
+
+  // --- session handoff -------------------------------------------------
+  // This origin is stable while tunnel origins rotate, so the handoff
+  // token lives here. It only ever travels in URL fragments (never
+  // query strings, never server logs): the Open button appends
+  // #handoff=TOKEN, the app redeems it (rotating it server-side) and
+  // return-trips here with #register=NEWTOKEN&return=APPURL, and
+  // sign-out return-trips with #clear=1&return=APPURL.
+  function storedToken(){
+    try { return localStorage.getItem(HANDOFF_KEY) || null; } catch(e){ return null; }
+  }
+  function storeToken(t){
+    try {
+      if (t) localStorage.setItem(HANDOFF_KEY, t);
+      else localStorage.removeItem(HANDOFF_KEY);
+    } catch(e){}
+    forgetBtn.hidden = !storedToken();
+  }
+  // Return trips may only bounce back to a Mews2 tunnel origin (or a
+  // local dev origin), never an arbitrary site.
+  function validReturn(u){
+    try {
+      var url = new URL(u);
+      if (url.protocol === "https:" && /(\.tunnelmole\.net|\.run\.pinggy-free\.link|\.app\.lhr\.life|\.serveousercontent\.com)$/.test(url.hostname)) return url;
+      if ((url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+          (url.protocol === "http:" || url.protocol === "https:")) return url;
+    } catch(e){}
+    return null;
+  }
+  function handleReturnTrip(){
+    if (!location.hash || location.hash.length < 2) return false;
+    var params = new URLSearchParams(location.hash.slice(1));
+    var register = params.get("register");
+    var clear = params.get("clear");
+    var ret = validReturn(params.get("return") || "");
+    if (!register && !clear) return false;
+    // Scrub the fragment from history before anything else.
+    history.replaceState(null, "", location.pathname + location.search);
+    if (register) storeToken(register);
+    if (clear) storeToken(null);
+    if (ret){
+      ret.hash = register ? "linked=1" : "";
+      location.replace(ret.toString());
+      return true;
+    }
+    return false;
+  }
+  if (handleReturnTrip()) return;
+  // Back/forward-cache restores (iOS Safari) do not re-run this
+  // script: a return trip arriving that way (#register/#clear on a
+  // frozen copy of this page) would never be processed, and the
+  // Open button would keep offering the stale, already-rotated
+  // token -- Open -> Checking -> back here, forever. Process the
+  // fragment on pageshow/hashchange too, and rebuild the button
+  // from the token actually stored right now.
+  window.addEventListener("pageshow", function(){
+    if (handleReturnTrip()) return;
+    forgetBtn.hidden = !storedToken();
+    if (currentUrl) show(currentUrl, lastUpdated);
+    refresh();
+  });
+  window.addEventListener("hashchange", function(){
+    handleReturnTrip();
+  });
+  forgetBtn.hidden = !storedToken();
+  forgetBtn.addEventListener("click", function(){
+    storeToken(null);
+    if (currentUrl) show(currentUrl, lastUpdated);
+  });
+
+  var lastUpdated = null;
+  function fmtTime(iso){
+    var d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return d.toLocaleString(undefined, {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
+  }
+
+  function show(url, updatedAt){
+    currentUrl = url;
+    lastUpdated = updatedAt;
+    var token = storedToken();
+    openBtn.href = token ? url + "#handoff=" + encodeURIComponent(token)
+                         : url + "#via=pointer";
+    openBtn.removeAttribute("aria-disabled");
+    openBtn.textContent = "Open Mews2";
+    statusBox.classList.remove("stale");
+    statusText.innerHTML = "";
+    var label = document.createElement("span");
+    label.textContent = "Current address: ";
+    var a = document.createElement("a");
+    a.href = url; a.textContent = url.replace(/^https?:\/\//,"");
+    statusText.appendChild(label);
+    statusText.appendChild(a);
+    if (updatedAt){
+      var u = document.createElement("div");
+      u.className = "updated";
+      u.textContent = "Address updated " + fmtTime(updatedAt);
+      statusText.appendChild(u);
+    }
+    var h = document.createElement("div");
+    h.className = "updated";
+    h.textContent = token
+      ? "Sign-in handoff ready: you land signed in, even when the address changes."
+      : "First time: sign in once after tapping Open and this page remembers the handoff.";
+    statusText.appendChild(h);
+    copyBtn.hidden = false;
+  }
+
+  function showStale(){
+    statusBox.classList.add("stale");
+    if (currentUrl){
+      statusText.textContent = "Couldn't re-check just now. The button still points at the last known address.";
+    } else {
+      openBtn.textContent = "Mews2 address unavailable";
+      statusText.textContent = "Couldn't reach the address pointer. Check your connection; this page retries on its own.";
+    }
+  }
+
+  function refresh(){
+    fetch(POINTER + "?t=" + Date.now(), {cache:"no-store"})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(p){
+        if (!p || typeof p.url !== "string" || !/^https:\/\//.test(p.url)) throw new Error("bad pointer");
+        show(p.url, p.updated_at);
+      })
+      .catch(showStale);
+  }
+
+  copyBtn.addEventListener("click", function(){
+    if (!currentUrl) return;
+    function done(){ copyBtn.textContent = "Copied"; setTimeout(function(){ copyBtn.textContent = "Copy current link"; }, 1600); }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      // Plain address only; the handoff token never goes to clipboard.
+      navigator.clipboard.writeText(currentUrl).then(done).catch(function(){});
+    }
+  });
+
+  refresh();
+  setInterval(refresh, 30000);
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden) refresh();
+  });
+})();
+</script>
+</body>
+</html>
